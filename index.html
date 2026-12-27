@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Estudio AZ55 — Paseo Libre 3D Completo (Híbrido Cycles + PBR)</title>
+  <style>
+    :root {
+      --brand: #1851A3;
+      --brand-glow: #2563EB;
+      --glass: rgba(14, 18, 25, 0.68);
+      --glass-strong: rgba(12, 16, 22, 0.84);
+      --glass-border: rgba(255, 255, 255, 0.22);
+      --text: #FFFFFF;
+      --muted: rgba(255, 255, 255, 0.78);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0d1015;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text); user-select: none;
+    }
+    #canvas-wrap { position: fixed; inset: 0; cursor: grab; touch-action: none; }
+    #canvas-wrap.dragging { cursor: grabbing; }
+
+    /* Loading Overlay */
+    #loader {
+      position: fixed; inset: 0; z-index: 70;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px;
+      padding: 28px;
+      background: radial-gradient(circle at center, rgba(16, 22, 34, 0.90) 0%, rgba(10, 14, 20, 0.98) 100%);
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+    #loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .loader-logo { height: 68px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 8px 28px rgba(0,0,0,0.35); }
+    .loader-tag { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #93C5FD; font-weight: 700; }
+    .loader-title { font-size: 22px; font-weight: 700; text-align: center; }
+    .loader-sub { font-size: 13px; color: var(--muted); text-align: center; max-width: 400px; line-height: 1.45; }
+    .bar-wrap { width: 260px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.16); overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; background: #fff; transition: width 0.2s ease; }
+
+    /* Top-left Brand */
+    .brand-bar {
+      position: fixed; top: 14px; left: 16px; z-index: 25;
+      display: flex; align-items: center; gap: 11px;
+      padding: 7px 14px 7px 7px; border-radius: 14px;
+      background: var(--glass); border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.30);
+    }
+    .brand-bar img { height: 38px; border-radius: 8px; display: block; }
+    .brand-info { display: flex; flex-direction: column; line-height: 1.22; }
+    .brand-name { font-size: 13px; font-weight: 700; letter-spacing: 0.3px; }
+    .brand-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Top-right Controls */
+    .top-tools {
+      position: fixed; top: 14px; right: 16px; z-index: 25;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .icon-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 9px 13px; border-radius: 12px;
+      background: var(--glass); border: 1px solid var(--glass-border);
+      color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      transition: all 0.2s ease;
+    }
+    .icon-btn:hover { background: rgba(255,255,255,0.20); }
+    .icon-btn.active { background: var(--brand); border-color: rgba(255,255,255,0.45); }
+    .icon-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+    /* Interactive Floorplan Minimap with LIVE Radar */
+    #minimap-card {
+      position: fixed; top: 64px; right: 16px; z-index: 25;
+      width: 196px; border-radius: 16px; overflow: hidden;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid rgba(255,255,255,0.55);
+      box-shadow: 0 18px 44px rgba(0,0,0,0.45);
+      transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
+    }
+    #minimap-card.collapsed { opacity: 0; transform: translateY(-10px) scale(0.95); visibility: hidden; pointer-events: none; }
+    .mm-header {
+      background: #111827; color: #fff;
+      padding: 7px 11px; font-size: 10.5px; font-weight: 700;
+      letter-spacing: 0.7px; text-transform: uppercase;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .mm-body { position: relative; width: 100%; background: #fff; }
+    .mm-body img { width: 100%; display: block; opacity: 0.95; }
+    .mm-dot {
+      position: absolute; width: 11px; height: 11px; border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: #fff; border: 2px solid #1851A3;
+      cursor: pointer; z-index: 6;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+    .mm-dot:hover { transform: translate(-50%, -50%) scale(1.38); background: #2563EB; border-color: #fff; }
+    .mm-dot.active { background: #1851A3; border-color: #fff; width: 13px; height: 13px; }
+    #mm-live {
+      position: absolute; width: 10px; height: 10px; border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: #EF4444; border: 2px solid #fff;
+      box-shadow: 0 0 0 3px rgba(239,68,68,0.35);
+      pointer-events: none; z-index: 9;
+    }
+    #mm-radar {
+      position: absolute; width: 54px; height: 54px;
+      transform: translate(-50%, -50%);
+      pointer-events: none; z-index: 5;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #mm-radar svg { width: 100%; height: 100%; transform-origin: 50% 50%; }
+
+    /* Subtle controls hint (bottom-left on desktop) */
+    .hint-pill {
+      position: fixed; bottom: 18px; left: 16px; z-index: 20;
+      padding: 8px 13px; border-radius: 12px;
+      background: var(--glass); border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      font-size: 11.5px; color: var(--muted); line-height: 1.4;
+    }
+    .hint-pill strong { color: #fff; }
+
+    /* Bottom Navigation Dock */
+    .bottom-dock {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 25;
+      display: flex; flex-direction: column; align-items: center; gap: 7px;
+      max-width: calc(100vw - 20px);
+    }
+    .apt-tabs {
+      display: flex; gap: 4px; flex-wrap: wrap; justify-content: center;
+      padding: 4px; border-radius: 14px;
+      background: var(--glass); border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    }
+    .apt-tab {
+      padding: 6px 11px; border-radius: 10px; border: 0;
+      background: transparent; color: rgba(255,255,255,0.84);
+      font-size: 11.5px; font-weight: 700; cursor: pointer;
+      transition: all 0.2s ease; white-space: nowrap;
+    }
+    .apt-tab:hover { background: rgba(255,255,255,0.14); color: #fff; }
+    .apt-tab.active { background: var(--brand-glow); color: #fff; }
+
+    .room-pills { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+    .room-pill {
+      padding: 5px 12px; border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: rgba(14, 18, 25, 0.60); color: rgba(255,255,255,0.88);
+      font-size: 11.5px; font-weight: 600; cursor: pointer;
+      backdrop-filter: blur(10px); transition: all 0.2s ease;
+    }
+    .room-pill:hover { background: rgba(255,255,255,0.22); color: #fff; }
+    .room-pill.active { background: rgba(255,255,255,0.95); color: #111827; border-color: #fff; }
+
+    .mode-switch {
+      display: inline-flex; padding: 4px; gap: 4px; border-radius: 999px;
+      background: var(--glass-strong); border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.42);
+    }
+    .mode-btn {
+      padding: 9px 18px; border-radius: 999px; border: 0;
+      background: transparent; color: rgba(255,255,255,0.82);
+      font-size: 12px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.25s ease; white-space: nowrap;
+    }
+    .mode-btn:hover { color: #fff; }
+    .mode-btn.active { background: #fff; color: #111827; box-shadow: 0 4px 16px rgba(0,0,0,0.28); }
+
+    @media (max-width: 960px) {
+      .hint-pill { display: none; }
+    }
+    @media (max-width: 680px) {
+      .brand-bar { top: 10px; left: 10px; padding: 6px 10px 6px 6px; }
+      .brand-bar img { height: 30px; }
+      .brand-name { font-size: 11.5px; }
+      .brand-sub { font-size: 10px; }
+      .top-tools { top: 10px; right: 10px; gap: 5px; }
+      .icon-btn span { display: none; }
+      #minimap-card { top: 56px; right: 10px; width: 150px; }
+      .apt-tab { padding: 5px 8px; font-size: 10.5px; }
+      .mode-btn { padding: 8px 12px; font-size: 10.5px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-wrap"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loader">
+    <img class="loader-logo" src="logo_az55.jpg" alt="Estudio AZ55" />
+    <div class="loader-tag">Estudio AZ55 · Paseo Libre 3D Completo</div>
+    <div class="loader-title">Planta Residencial 4 Apartamentos (Híbrido Cycles + PBR)</div>
+    <div class="loader-sub" id="loader-status">Cargando los 5 mapas de iluminación física Cycles (2K) y entorno de reflejos…</div>
+    <div class="bar-wrap"><div class="bar-fill" id="loader-bar"></div></div>
+  </div>
+
+  <!-- Top-left Brand -->
+  <div class="brand-bar">
+    <img src="logo_az55.jpg" alt="AZ55" />
+    <div class="brand-info">
+      <span class="brand-name" id="apt-title">ESTUDIO AZ55 · Rellano Central</span>
+      <span class="brand-sub" id="mode-label">Arquitectura Cycles 2K (5 zonas) + Mobiliario PBR limpio</span>
+    </div>
+  </div>
+
+  <!-- Top-right Tools -->
+  <div class="top-tools">
+    <button class="icon-btn active" id="btn-minimap" title="Mostrar / ocultar plano interactivo">
+      <svg viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+      <span>Plano</span>
+    </button>
+    <button class="icon-btn" id="btn-fs" title="Pantalla completa">
+      <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+      <span>Pantalla</span>
+    </button>
+  </div>
+
+  <!-- Interactive Floorplan Minimap -->
+  <div id="minimap-card">
+    <div class="mm-header">
+      <span>Planta Interactiva</span>
+      <span style="color:#93C5FD;">4 Aptos</span>
+    </div>
+    <div class="mm-body" id="mm-body">
+      <img src="plano_planta.png" alt="Plano de planta" />
+      <div id="mm-radar">
+        <svg viewBox="0 0 60 60">
+          <defs>
+            <radialGradient id="coneGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#2563EB" stop-opacity="0.70"/>
+              <stop offset="100%" stop-color="#2563EB" stop-opacity="0.0"/>
+            </radialGradient>
+          </defs>
+          <path d="M30,30 L13,5 A28,28 0 0,1 47,5 Z" fill="url(#coneGrad)" />
+        </svg>
+      </div>
+      <div id="mm-live"></div>
+    </div>
+  </div>
+
+  <div class="hint-pill">
+    <strong>PC:</strong> Arrastra para girar · Clic en el suelo o <strong>WASD</strong><br>
+    <strong>Móvil:</strong> Toca el suelo para caminar · Arrastra para mirar
+  </div>
+
+  <!-- Bottom Navigation Dock -->
+  <div class="bottom-dock">
+    <div class="apt-tabs" id="apt-tabs"></div>
+    <div class="room-pills" id="room-pills"></div>
+    <div class="mode-switch">
+      <button class="mode-btn active" data-lm="on">✦ Con Lightmap Cycles</button>
+      <button class="mode-btn" data-lm="off">◻ Sin Lightmap (WebGL)</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const wrap = document.getElementById('canvas-wrap');
+    const loaderEl = document.getElementById('loader');
+    const loaderBar = document.getElementById('loader-bar');
+    const loaderStatus = document.getElementById('loader-status');
+    const aptTitleEl = document.getElementById('apt-title');
+    const modeLabel = document.getElementById('mode-label');
+    const mmCard = document.getElementById('minimap-card');
+    const mmBody = document.getElementById('mm-body');
+    const mmLive = document.getElementById('mm-live');
+    const mmRadar = document.getElementById('mm-radar');
+    const mmRadarSvg = mmRadar.querySelector('svg');
+    const aptTabsEl = document.getElementById('apt-tabs');
+    const roomPillsEl = document.getElementById('room-pills');
+
+    // Start minimap collapsed on narrow mobile screens
+    if (window.innerWidth <= 680) {
+      mmCard.classList.add('collapsed');
+      document.getElementById('btn-minimap').classList.remove('active');
+    }
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xcce2f4);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 400);
+
+    // Helper: Blender (x, y) -> glTF (x, EYE_Y, -y) & Blueprint (left%, top%)
+    const EYE_Y = 1.50;
+    function blPos(x, y) { return new THREE.Vector3(x, EYE_Y, -y); }
+    function mapXY(blX, blY) {
+      return {
+        lx: 48.0 + (blX / 5.9) * 31.0,
+        ty: 49.0 - (blY / 17.5) * 44.0
+      };
+    }
+
+    // All 5 zones & 21 quick-jump viewpoints across the ENTIRE 4-apartment floor!
+    const APTS = [
+      { id: 'rellano', label: 'Rellano',        full: 'ESTUDIO AZ55 · Rellano Central', rooms: ['rellano'] },
+      { id: 'n1',      label: 'Apto 1 · 50 m²', full: 'Apto 1 (NO · 1 Dorm · 50 m²)',   rooms: ['n1_pasillo', 'n1_cocina', 'n1_salon', 'n1_dorm', 'n1_bano'] },
+      { id: 'n2',      label: 'Apto 2 · 87 m²', full: 'Apto 2 (NE · 3 Dorm · 87 m²)',   rooms: ['n2_pasillo', 'n2_cocina', 'n2_salon', 'n2_dorm', 'n2_bano'] },
+      { id: 's1',      label: 'Apto 3 · 65 m²', full: 'Apto 3 (SO · 1 Dorm · 65 m²)',   rooms: ['s1_pasillo', 's1_cocina', 's1_salon', 's1_dorm', 's1_bano'] },
+      { id: 's2',      label: 'Apto 4 · 87 m²', full: 'Apto 4 (SE · 2 Dorm · 87 m²)',   rooms: ['s2_pasillo', 's2_cocina', 's2_salon', 's2_dorm', 's2_bano'] }
+    ];
+
+    // yaw: 0 = South (+Z glTF), PI = North (-Z glTF), +PI/2 = East (+X), -PI/2 = West (-X)
+    const ROOMS = {
+      // Starts in Rellano looking directly at Placa_AZ55 (-2.03, 3.75) & sunlit patio on the right!
+      rellano:    { apt: 'rellano', short: 'Rellano AZ55', x: -1.35, y:   1.45, yaw: -2.85, pitch: -0.02 },
+
+      // APTO 1 · 50 m² (NO)
+      n1_pasillo: { apt: 'n1', short: 'Pasillo',    x: -1.95, y:   6.95, yaw: -2.75, pitch: -0.05 },
+      n1_cocina:  { apt: 'n1', short: 'Cocina',     x: -4.20, y:  11.15, yaw:  3.05, pitch: -0.07 },
+      n1_salon:   { apt: 'n1', short: 'Salón',      x: -3.65, y:  14.25, yaw:  2.95, pitch: -0.05 },
+      n1_dorm:    { apt: 'n1', short: 'Dormitorio', x: -2.75, y:   5.80, yaw: -1.25, pitch: -0.08 },
+      n1_bano:    { apt: 'n1', short: 'Baño',       x: -3.75, y:   7.65, yaw:  2.90, pitch: -0.06 },
+
+      // APTO 2 · 87 m² (NE · 3 Dorm)
+      n2_pasillo: { apt: 'n2', short: 'Pasillo',    x:  2.95, y:   8.20, yaw: -3.00, pitch: -0.05 },
+      n2_cocina:  { apt: 'n2', short: 'Cocina',     x:  0.85, y:  12.05, yaw:  3.08, pitch: -0.07 },
+      n2_salon:   { apt: 'n2', short: 'Salón',      x:  0.95, y:  14.35, yaw:  2.98, pitch: -0.05 },
+      n2_dorm:    { apt: 'n2', short: 'Dormitorio', x:  3.85, y:  15.10, yaw:  2.85, pitch: -0.07 },
+      n2_bano:    { apt: 'n2', short: 'Baño',       x:  4.55, y:   8.10, yaw: -2.80, pitch: -0.06 },
+
+      // APTO 3 · 65 m² (SO)
+      s1_pasillo: { apt: 's1', short: 'Pasillo',    x: -1.12, y:  -4.35, yaw: -0.10, pitch: -0.05 },
+      s1_cocina:  { apt: 's1', short: 'Cocina',     x: -2.35, y: -11.55, yaw:  0.08, pitch: -0.07 },
+      s1_salon:   { apt: 's1', short: 'Salón',      x: -2.05, y: -14.45, yaw:  0.18, pitch: -0.05 },
+      s1_dorm:    { apt: 's1', short: 'Dormitorio', x: -3.10, y:  -3.55, yaw: -2.95, pitch: -0.07 },
+      s1_bano:    { apt: 's1', short: 'Baño',       x: -2.95, y:  -7.85, yaw: -2.85, pitch: -0.06 },
+
+      // APTO 4 · 87 m² (SE · 2 Dorm)
+      s2_pasillo: { apt: 's2', short: 'Pasillo',    x:  0.68, y:  -6.20, yaw:  0.15, pitch: -0.05 },
+      s2_cocina:  { apt: 's2', short: 'Cocina',     x:  2.60, y: -11.45, yaw: -0.12, pitch: -0.07 },
+      s2_salon:   { apt: 's2', short: 'Salón',      x:  2.45, y: -14.45, yaw: -0.22, pitch: -0.05 },
+      s2_dorm:    { apt: 's2', short: 'Dormitorio', x:  3.55, y:  -1.50, yaw:  2.85, pitch: -0.07 },
+      s2_bano:    { apt: 's2', short: 'Baño',       x:  2.80, y:  -7.45, yaw: -1.65, pitch: -0.06 }
+    };
+
+    // Full-floor outer safety bounds (glTF X/Z)
+    const BOUNDS = { xMin: -5.45, xMax: 5.35, zMin: -17.05, zMax: 17.05 };
+
+    // Hybrid lighting rig (balanced so clean PBR furniture matches baked Cycles walls/floors across all 4 apts!)
+    const hemiLight = new THREE.HemisphereLight(0xf6f8ff, 0x9c8874, 0.42);
+    scene.add(hemiLight);
+
+    const dirLightS = new THREE.DirectionalLight(0xfff4e0, 0.44);
+    dirLightS.position.set(-4, 7, 22);
+    scene.add(dirLightS);
+
+    const dirLightN = new THREE.DirectionalLight(0xf0f6ff, 0.30);
+    dirLightN.position.set(4, 7, -22);
+    scene.add(dirLightN);
+
+    // Subtle floor walk target ring
+    const markerGeo = new THREE.RingGeometry(0.11, 0.16, 32);
+    markerGeo.rotateX(-Math.PI / 2);
+    const markerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0, side: THREE.DoubleSide });
+    const marker = new THREE.Mesh(markerGeo, markerMat);
+    marker.position.y = 0.025;
+    scene.add(marker);
+
+    // Loaders
+    const texLoader = new THREE.TextureLoader();
+    function loadLM(url) {
+      return new Promise((resolve, reject) => {
+        texLoader.load(url, (t) => {
+          t.flipY = false;
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.channel = 1; // TEXCOORD_1 (LM_UV)
+          t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+          resolve(t);
+        }, undefined, reject);
+      });
+    }
+
+    const bakedEntries = []; // { mat, lightMap }
+    const furnitureMats = [];
+    const floorMeshes = [];
+    const wallMeshes = [];
+    let currentRoomId = 'rellano';
+    let isClickGliding = false;
+
+    function findAtlasTag(obj) {
+      let cur = obj;
+      while (cur) {
+        if (cur.userData && cur.userData.lm_atlas) return cur.userData.lm_atlas;
+        cur = cur.parent;
+      }
+      return null;
+    }
+
+    function setLightmapMode(on) {
+      for (const item of bakedEntries) {
+        item.mat.lightMap = on ? item.lightMap : null;
+        item.mat.lightMapIntensity = on ? 2.75 : 0.0;
+        item.mat.envMapIntensity = on ? 0.35 : 0.45;
+        item.mat.needsUpdate = true;
+      }
+      for (const m of furnitureMats) {
+        m.envMapIntensity = on ? 1.15 : 0.42;
+        m.needsUpdate = true;
+      }
+      if (on) {
+        hemiLight.intensity = 0.42;
+        dirLightS.intensity = 0.44;
+        dirLightN.intensity = 0.30;
+        renderer.toneMappingExposure = 1.04;
+        modeLabel.textContent = 'Arquitectura Cycles 2K (5 zonas) + Mobiliario PBR limpio';
+      } else {
+        hemiLight.intensity = 1.35;
+        dirLightS.intensity = 1.05;
+        dirLightN.intensity = 0.70;
+        renderer.toneMappingExposure = 0.94;
+        modeLabel.textContent = 'WebGL estándar sin Lightmap (para comparar la diferencia)';
+      }
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        b.classList.toggle('active', (b.dataset.lm === 'on') === on);
+      });
+    }
+
+    // Camera state (starts cleanly in Rellano facing AZ55 plaque)
+    const startR = ROOMS.rellano;
+    const camPos = blPos(startR.x, startR.y);
+    const targetPos = camPos.clone();
+    let yaw = startR.yaw;
+    let pitch = startR.pitch;
+    let targetYaw = yaw;
+    let targetPitch = pitch;
+
+    function buildUI() {
+      // Apartment tabs
+      aptTabsEl.innerHTML = '';
+      for (const a of APTS) {
+        const b = document.createElement('button');
+        b.className = 'apt-tab';
+        b.dataset.apt = a.id;
+        b.textContent = a.label;
+        b.addEventListener('click', () => goToRoom(a.rooms[0], true));
+        aptTabsEl.appendChild(b);
+      }
+      // Minimap room dots
+      for (const [id, r] of Object.entries(ROOMS)) {
+        const dot = document.createElement('div');
+        dot.className = 'mm-dot';
+        dot.dataset.room = id;
+        dot.title = `${APTS.find(a => a.id === r.apt).label} · ${r.short}`;
+        const p = mapXY(r.x, r.y);
+        dot.style.left = p.lx + '%';
+        dot.style.top  = p.ty + '%';
+        dot.addEventListener('click', (e) => { e.stopPropagation(); goToRoom(id, true); });
+        mmBody.appendChild(dot);
+      }
+      syncRoomUI('rellano');
+    }
+
+    function syncRoomUI(roomId) {
+      currentRoomId = roomId;
+      const r = ROOMS[roomId];
+      const aptObj = APTS.find(a => a.id === r.apt);
+      aptTitleEl.textContent = aptObj ? aptObj.full : 'ESTUDIO AZ55';
+
+      aptTabsEl.querySelectorAll('.apt-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.apt === r.apt);
+      });
+
+      roomPillsEl.innerHTML = '';
+      if (aptObj && aptObj.rooms.length > 1) {
+        for (const rid of aptObj.rooms) {
+          const btn = document.createElement('button');
+          btn.className = 'room-pill' + (rid === roomId ? ' active' : '');
+          btn.textContent = ROOMS[rid].short;
+          btn.addEventListener('click', () => goToRoom(rid, true));
+          roomPillsEl.appendChild(btn);
+        }
+      }
+
+      mmBody.querySelectorAll('.mm-dot').forEach(d => {
+        d.classList.toggle('active', d.dataset.room === roomId);
+      });
+    }
+
+    function goToRoom(roomId, instantSnap = false) {
+      const r = ROOMS[roomId];
+      if (!r) return;
+      const np = blPos(r.x, r.y);
+      isClickGliding = false;
+      targetPos.copy(np);
+      if (instantSnap) camPos.copy(np);
+      // Shortest angular turn
+      let diff = ((r.yaw - yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      targetYaw = yaw + diff;
+      targetPitch = r.pitch;
+      syncRoomUI(roomId);
+    }
+
+    buildUI();
+
+    // Top-right toggles
+    document.getElementById('btn-minimap').addEventListener('click', function() {
+      mmCard.classList.toggle('collapsed');
+      this.classList.toggle('active', !mmCard.classList.contains('collapsed'));
+    });
+    document.getElementById('btn-fs').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.addEventListener('click', () => setLightmapMode(b.dataset.lm === 'on'));
+    });
+
+    // Controls: WASD/Arrows (instant stop + 3D wall collision!) + Drag to look + Click/Tap floor to walk!
+    const keys = new Set();
+    window.addEventListener('keydown', (e) => {
+      if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+        keys.add(e.code);
+      }
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+    window.addEventListener('blur', () => keys.clear());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) keys.clear(); });
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    let isDragging = false, movedDist = 0, lastX = 0, lastY = 0;
+
+    wrap.addEventListener('pointerdown', (e) => {
+      wrap.setPointerCapture(e.pointerId);
+      isDragging = true;
+      movedDist = 0;
+      lastX = e.clientX; lastY = e.clientY;
+      wrap.classList.add('dragging');
+    });
+
+    wrap.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      movedDist += Math.hypot(dx, dy);
+      lastX = e.clientX; lastY = e.clientY;
+      targetYaw -= dx * 0.0038;
+      targetPitch = THREE.MathUtils.clamp(targetPitch - dy * 0.0032, -1.20, 1.20);
+    });
+
+    function onPointerUp(e) {
+      if (!isDragging) return;
+      isDragging = false;
+      wrap.classList.remove('dragging');
+      if (movedDist < 9 && wallMeshes.length > 0) {
+        pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.near = 0.05;
+        raycaster.far = 40;
+        raycaster.setFromCamera(pointerNDC, camera);
+        // Check FIRST visible surface so clicking a wall NEVER teleports to a floor behind it!
+        const hits = raycaster.intersectObjects(wallMeshes, false);
+        const first = hits[0];
+        if (first && first.point.y >= -0.05 && first.point.y <= 0.14) {
+          const p = first.point;
+          targetPos.x = THREE.MathUtils.clamp(p.x, BOUNDS.xMin, BOUNDS.xMax);
+          targetPos.z = THREE.MathUtils.clamp(p.z, BOUNDS.zMin, BOUNDS.zMax);
+          targetPos.y = EYE_Y;
+          isClickGliding = true;
+          marker.position.set(targetPos.x, 0.025, targetPos.z);
+          markerMat.opacity = 0.92;
+        }
+      }
+    }
+    wrap.addEventListener('pointerup', onPointerUp);
+    wrap.addEventListener('pointercancel', onPointerUp);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Load all 5 Cycles 2K Lightmaps + PMREM + Full-Floor GLB
+    (async () => {
+      try {
+        loaderBar.style.width = '12%';
+        loaderStatus.textContent = 'Cargando los 5 Lightmaps Cycles 2K (Norte, Centro y Sur)…';
+
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envPromise = new Promise((res) => {
+          texLoader.load('s2_env.webp', (et) => {
+            et.mapping = THREE.EquirectangularReflectionMapping;
+            et.colorSpace = THREE.SRGBColorSpace;
+            const envRT = pmrem.fromEquirectangular(et);
+            scene.environment = envRT.texture;
+            et.dispose();
+            pmrem.dispose();
+            res();
+          }, undefined, () => res());
+        });
+
+        const [lmN1, lmN2, lmCentro, lmS1, lmS2] = await Promise.all([
+          loadLM('lightmaps/lm_n1.webp'),
+          loadLM('lightmaps/lm_n2.webp'),
+          loadLM('lightmaps/lm_centro.webp'),
+          loadLM('lightmaps/lm_s1.webp'),
+          loadLM('lightmaps/lm_s2.webp'),
+          envPromise
+        ]);
+        const LM_MAP = { n1: lmN1, n2: lmN2, centro: lmCentro, s1: lmS1, s2: lmS2 };
+
+        loaderBar.style.width = '38%';
+        loaderStatus.textContent = 'Cargando planta completa 3D (4 apartamentos + patio interior)…';
+
+        const gltfLoader = new GLTFLoader();
+        const gltf = await new Promise((resolve, reject) => {
+          gltfLoader.load('planta_completa_hybrid.glb', resolve, (ev) => {
+            if (ev.total > 0) loaderBar.style.width = `${38 + Math.round((ev.loaded / ev.total) * 58)}%`;
+          }, reject);
+        });
+
+        const root = gltf.scene;
+        root.traverse((obj) => {
+          if (!obj.isMesh) return;
+          const nl = obj.name.toLowerCase();
+          if (nl.includes('suelo') || nl.includes('alfombra') || nl.includes('floor_baked_')) {
+            floorMeshes.push(obj);
+            wallMeshes.push(obj);
+          } else if (nl.includes('patio_antepecho') || nl.includes('barandilla') || nl.includes('cocina_') || nl.includes('armario')) {
+            wallMeshes.push(obj);
+          }
+
+          const atlasTag = findAtlasTag(obj);
+          const hasUV1 = !!obj.geometry.attributes.uv1;
+
+          const applyMat = (origMat) => {
+            if (!origMat || !origMat.isMeshStandardMaterial) return origMat;
+            const m = origMat.clone();
+            if (atlasTag && hasUV1 && LM_MAP[atlasTag]) {
+              m.lightMap = LM_MAP[atlasTag];
+              m.lightMapIntensity = 2.75;
+              m.envMapIntensity = 0.35;
+              bakedEntries.push({ mat: m, lightMap: LM_MAP[atlasTag] });
+            } else {
+              // Clean PBR furniture: DoubleSide guarantees zero missing cushion/fabric polygons!
+              m.side = THREE.DoubleSide;
+              m.envMapIntensity = 1.15;
+              furnitureMats.push(m);
+            }
+            return m;
+          };
+
+          if (Array.isArray(obj.material)) obj.material = obj.material.map(applyMat);
+          else obj.material = applyMat(obj.material);
+        });
+
+        scene.add(root);
+        console.log('Full floor ready — Baked arch mats:', bakedEntries.length, 'Clean PBR mats:', furnitureMats.length);
+        setLightmapMode(true);
+
+        loaderBar.style.width = '100%';
+        setTimeout(() => loaderEl.classList.add('hidden'), 320);
+      } catch (err) {
+        console.error(err);
+        loaderStatus.textContent = 'Error cargando la escena: ' + err.message;
+      }
+    })();
+
+    // Main loop with crisp instant-stop WASD + 3D Wall Collision & Smooth Wall Sliding!
+    const clock = new THREE.Clock();
+    const fwd = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    const lookTarget = new THREE.Vector3();
+    const moveDir = new THREE.Vector3();
+    const rayOrig = new THREE.Vector3();
+    const WALL_MARGIN = 0.22; // Narrow enough for all interior doorways, blocks walls & patio railings!
+
+    function canStep(fromX, fromZ, dx, dz) {
+      const dist = Math.hypot(dx, dz);
+      if (dist < 1e-5 || wallMeshes.length === 0) return true;
+      moveDir.set(dx / dist, 0, dz / dist);
+      for (const h of [0.45, 1.15]) {
+        rayOrig.set(fromX, h, fromZ);
+        raycaster.set(rayOrig, moveDir);
+        raycaster.near = 0.01;
+        raycaster.far = dist + WALL_MARGIN;
+        const hits = raycaster.intersectObjects(wallMeshes, false);
+        if (hits.length > 0) return false;
+      }
+      return true;
+    }
+
+    function tryMoveWithSlide(dx, dz) {
+      const nx = THREE.MathUtils.clamp(camPos.x + dx, BOUNDS.xMin, BOUNDS.xMax);
+      const nz = THREE.MathUtils.clamp(camPos.z + dz, BOUNDS.zMin, BOUNDS.zMax);
+      const adx = nx - camPos.x, adz = nz - camPos.z;
+      if (canStep(camPos.x, camPos.z, adx, adz)) {
+        camPos.x = nx; camPos.z = nz;
+        return true;
+      }
+      // Smooth wall sliding along X or Z independently
+      let moved = false;
+      if (Math.abs(adx) > 1e-5 && canStep(camPos.x, camPos.z, adx, 0)) {
+        camPos.x = nx; moved = true;
+      }
+      if (Math.abs(adz) > 1e-5 && canStep(camPos.x, camPos.z, 0, adz)) {
+        camPos.z = nz; moved = true;
+      }
+      return moved;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // 1) Direct responsive WASD / Arrow walking (stops IMMEDIATELY when key released, zero inertia!)
+      let kbX = 0, kbZ = 0;
+      const kbSpeed = 2.25 * dt;
+      fwd.set(Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+      right.set(Math.cos(yaw), 0, -Math.sin(yaw)).normalize();
+      if (keys.has('KeyW') || keys.has('ArrowUp'))    { kbX += fwd.x * kbSpeed;   kbZ += fwd.z * kbSpeed; }
+      if (keys.has('KeyS') || keys.has('ArrowDown'))  { kbX -= fwd.x * kbSpeed;   kbZ -= fwd.z * kbSpeed; }
+      if (keys.has('KeyA') || keys.has('ArrowLeft'))  { kbX += right.x * kbSpeed; kbZ += right.z * kbSpeed; }
+      if (keys.has('KeyD') || keys.has('ArrowRight')) { kbX -= right.x * kbSpeed; kbZ -= right.z * kbSpeed; }
+
+      if (Math.abs(kbX) > 1e-6 || Math.abs(kbZ) > 1e-6) {
+        isClickGliding = false;
+        tryMoveWithSlide(kbX, kbZ);
+        targetPos.copy(camPos);
+      } else if (isClickGliding) {
+        // 2) Smooth click/tap-on-floor gliding (also respects wall collision!)
+        const remX = targetPos.x - camPos.x;
+        const remZ = targetPos.z - camPos.z;
+        const remDist = Math.hypot(remX, remZ);
+        if (remDist < 0.03) {
+          isClickGliding = false;
+        } else {
+          const stepDist = Math.min(remDist, Math.max(remDist * 0.12, 0.015), 3.4 * dt);
+          const sdx = (remX / remDist) * stepDist;
+          const sdz = (remZ / remDist) * stepDist;
+          if (!tryMoveWithSlide(sdx, sdz)) {
+            isClickGliding = false;
+            targetPos.copy(camPos);
+          }
+        }
+      }
+
+      camPos.y = EYE_Y;
+      yaw += (targetYaw - yaw) * 0.16;
+      pitch += (targetPitch - pitch) * 0.16;
+
+      camera.position.copy(camPos);
+      lookTarget.set(
+        camPos.x + Math.sin(yaw) * Math.cos(pitch),
+        camPos.y + Math.sin(pitch),
+        camPos.z + Math.cos(yaw) * Math.cos(pitch)
+      );
+      camera.lookAt(lookTarget);
+
+      // Update LIVE floorplan radar position & FOV cone angle!
+      const mp = mapXY(camPos.x, -camPos.z);
+      mmLive.style.left  = mp.lx + '%';
+      mmLive.style.top   = mp.ty + '%';
+      mmRadar.style.left = mp.lx + '%';
+      mmRadar.style.top  = mp.ty + '%';
+      const radarDeg = Math.atan2(Math.sin(yaw), -Math.cos(yaw)) * (180 / Math.PI);
+      mmRadarSvg.style.transform = `rotate(${radarDeg.toFixed(1)}deg)`;
+
+      if (markerMat.opacity > 0.01) markerMat.opacity *= 0.94;
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
