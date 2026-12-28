@@ -40,45 +40,47 @@
     .bar-wrap { width: 260px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.16); overflow: hidden; }
     .bar-fill { height: 100%; width: 0%; background: #fff; transition: width 0.2s ease; }
 
-    /* Top-left Brand */
+    /* Top-left Brand: CLEAN LOGO ONLY (no grey bar or title text!) */
     .brand-bar {
-      position: fixed; top: 14px; left: 16px; z-index: 25;
-      display: flex; align-items: center; gap: 11px;
-      padding: 7px 14px 7px 7px; border-radius: 14px;
-      background: var(--glass); border: 1px solid var(--glass-border);
-      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      box-shadow: 0 8px 24px rgba(0,0,0,0.30);
+      position: fixed; top: 12px; left: 12px; z-index: 25;
+      display: flex; align-items: center;
+      padding: 0; border-radius: 10px;
+      background: transparent; border: none;
+      pointer-events: none;
     }
-    .brand-bar img { height: 38px; border-radius: 8px; display: block; }
-    .brand-info { display: flex; flex-direction: column; line-height: 1.22; }
-    .brand-name { font-size: 13px; font-weight: 700; letter-spacing: 0.3px; }
-    .brand-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .brand-bar img {
+      height: 36px; border-radius: 8px; display: block;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.40);
+      border: 1px solid rgba(255,255,255,0.22);
+    }
+    .brand-info { display: none; }
 
-    /* Top-right Controls */
+    /* Top-right Controls: Ultra-discreet corner icon buttons (minimal visual footprint!) */
     .top-tools {
-      position: fixed; top: 14px; right: 16px; z-index: 25;
-      display: flex; align-items: center; gap: 8px;
+      position: fixed; top: 12px; right: 12px; z-index: 25;
+      display: flex; align-items: center; gap: 6px;
     }
     .icon-btn {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 9px 13px; border-radius: 12px;
-      background: var(--glass); border: 1px solid var(--glass-border);
-      color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
-      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      width: 36px; height: 36px; padding: 0; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(14, 18, 25, 0.42); border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff; cursor: pointer; opacity: 0.78;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
       transition: all 0.2s ease;
     }
-    .icon-btn:hover { background: rgba(255,255,255,0.20); }
-    .icon-btn.active { background: var(--brand); border-color: rgba(255,255,255,0.45); }
-    .icon-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .icon-btn:hover { opacity: 1; background: rgba(255,255,255,0.22); }
+    .icon-btn.active { opacity: 1; background: rgba(24, 81, 163, 0.85); border-color: rgba(255,255,255,0.50); }
+    .icon-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .icon-btn span { display: none; }
 
     /* Interactive Floorplan Minimap with LIVE Radar */
     #minimap-card {
-      position: fixed; top: 64px; right: 16px; z-index: 25;
-      width: 196px; border-radius: 16px; overflow: hidden;
+      position: fixed; top: 56px; right: 12px; z-index: 25;
+      width: 192px; border-radius: 14px; overflow: hidden;
       background: rgba(255, 255, 255, 0.94);
       border: 1px solid rgba(255,255,255,0.55);
-      box-shadow: 0 18px 44px rgba(0,0,0,0.45);
-      transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.42);
+      transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
     }
     #minimap-card.collapsed { opacity: 0; transform: translateY(-10px) scale(0.95); visibility: hidden; pointer-events: none; }
     .mm-header {
@@ -174,16 +176,16 @@
     @media (max-width: 960px) {
       .hint-pill { display: none; }
     }
-    @media (max-width: 680px) {
-      .brand-bar { top: 10px; left: 10px; padding: 6px 10px 6px 6px; }
-      .brand-bar img { height: 30px; }
-      .brand-name { font-size: 11.5px; }
-      .brand-sub { font-size: 10px; }
-      .top-tools { top: 10px; right: 10px; gap: 5px; }
-      .icon-btn span { display: none; }
-      #minimap-card { top: 56px; right: 10px; width: 150px; }
-      .apt-tab { padding: 5px 8px; font-size: 10.5px; }
-      .mode-btn { padding: 8px 12px; font-size: 10.5px; }
+    @media (max-width: 768px) {
+      .brand-bar { top: 10px; left: 10px; }
+      .brand-bar img { height: 28px; }
+      .top-tools { top: 10px; right: 10px; gap: 6px; }
+      .icon-btn { width: 34px; height: 34px; }
+      #minimap-card { top: 50px; right: 10px; width: 158px; }
+      /* Hide grey apartment tabs & room pills completely on mobile for 100% unobstructed view! */
+      .apt-tabs, .room-pills { display: none !important; }
+      .bottom-dock { bottom: 12px; }
+      .mode-btn { padding: 7px 12px; font-size: 10.5px; letter-spacing: 0.4px; }
     }
   </style>
 </head>
@@ -286,8 +288,8 @@
     const aptTabsEl = document.getElementById('apt-tabs');
     const roomPillsEl = document.getElementById('room-pills');
 
-    // Start minimap collapsed on narrow mobile screens
-    if (window.innerWidth <= 680) {
+    // Start minimap collapsed on phones so screen is 100% unobstructed
+    if (window.innerWidth <= 768) {
       mmCard.classList.add('collapsed');
       document.getElementById('btn-minimap').classList.remove('active');
     }
@@ -469,7 +471,14 @@
         const p = mapXY(r.x, r.y);
         dot.style.left = p.lx + '%';
         dot.style.top  = p.ty + '%';
-        dot.addEventListener('click', (e) => { e.stopPropagation(); goToRoom(id, true); });
+        dot.addEventListener('click', (e) => {
+          e.stopPropagation();
+          goToRoom(id, true);
+          if (window.innerWidth <= 768) {
+            mmCard.classList.add('collapsed');
+            document.getElementById('btn-minimap').classList.remove('active');
+          }
+        });
         mmBody.appendChild(dot);
       }
       syncRoomUI('rellano');
