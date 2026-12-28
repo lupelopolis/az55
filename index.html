@@ -628,7 +628,7 @@
         const [lmN1, lmN2, lmCentro, lmS1, lmS2] = await Promise.all([
           loadLM('lightmaps/lm_n1.webp'),
           loadLM('lightmaps/lm_n2.webp'),
-          loadLM('lightmaps/lm_centro.webp'),
+          loadLM('lightmaps/lm_centro.webp?v=3'),
           loadLM('lightmaps/lm_s1.webp'),
           loadLM('lightmaps/lm_s2.webp'),
           envPromise
@@ -640,7 +640,7 @@
 
         const gltfLoader = new GLTFLoader();
         const gltf = await new Promise((resolve, reject) => {
-          gltfLoader.load('planta_completa_hybrid.glb', resolve, (ev) => {
+          gltfLoader.load('planta_completa_hybrid.glb?v=3', resolve, (ev) => {
             if (ev.total > 0) loaderBar.style.width = `${38 + Math.round((ev.loaded / ev.total) * 58)}%`;
           }, reject);
         });
@@ -668,8 +668,14 @@
               m.envMapIntensity = 0.35;
               bakedEntries.push({ mat: m, lightMap: LM_MAP[atlasTag] });
             } else {
-              // Clean PBR furniture: DoubleSide guarantees zero missing cushion/fabric polygons!
-              m.side = THREE.DoubleSide;
+              // DoubleSide on curved furniture/cushions/curtains/plants ONLY;
+              // keep FrontSide on solid closed architectural boxes (like Patio_Antepecho)
+              // so their hidden Z=0 bottom faces NEVER z-fight with the floor!
+              const isSolidArch = nl.includes('antepecho') || nl.includes('barandilla') ||
+                                  nl.includes('patio_pasamanos') || nl.includes('patio_montante') ||
+                                  nl.includes('ventana_') || nl.includes('marco') ||
+                                  nl.includes('esc_') || nl.includes('rodapie');
+              m.side = isSolidArch ? THREE.FrontSide : THREE.DoubleSide;
               m.envMapIntensity = 1.15;
               furnitureMats.push(m);
             }
